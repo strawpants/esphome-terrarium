@@ -1,0 +1,43 @@
+esphome:
+  name: cookiemansion
+  libraries:
+
+esp32:
+  board: seeed_xiao_esp32c3
+  framework:
+    type: esp-idf
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: !secret api_key 
+
+ota:
+  - platform: esphome
+    password: "AiVDfFWLDiKh9ZRvb1GbJm0T"
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Cookiemansion Fallback Hotspot"
+    password: !secret wifi_ap_password
+
+captive_portal:
+
+i2c:
+  sda: 6
+  scl: 7
+
+sensor:
+  - platform: aht10
+    variant: AHT20
+    temperature:
+      name: "Temperature"
+    humidity:
+      name: "Humidity"
