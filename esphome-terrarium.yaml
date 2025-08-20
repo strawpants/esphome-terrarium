@@ -15,7 +15,8 @@ external_components:
       type: local
       path: external_components
     components:
-      - i2c_grove_mrelay
+        - seeedmultichannelrelay
+        #- i2c_grove_mrelay
     refresh: always
 
 # Enable Home Assistant API
@@ -50,19 +51,27 @@ sensor:
     humidity:
       name: "Humidity"
 
-i2c_grove_mrelay:
-  id: i2c_grove_mrelay_1
-  address: 0x11 # default address
+seeedmultichannelrelay:
+  id: seeedmultichannelrelay_1  
 
-  
 switch:
-  - platform: template 
+  - platform: seeedmultichannelrelay
     id: relay_1
-    name: "Grove Relay 1"
-    on_turn_on:
-    - lambda: |-
-        id(i2c_grove_mrelay_1).turn_on_channel(1);
-    on_turn_off:
-    - lambda: |-
-        id(i2c_grove_mrelay_1).turn_off_channel(1);
-    optimistic: true
+    name: Warmtelamp
+    channel: 1
+    seeedmultichannelrelay_id: seeedmultichannelrelay_1
+  - platform: seeedmultichannelrelay
+    id: relay_2
+    name: Warmtemat
+    channel: 2
+    seeedmultichannelrelay_id: seeedmultichannelrelay_1
+  - platform: seeedmultichannelrelay
+    id: relay_3
+    name: Lamp
+    channel: 3
+    seeedmultichannelrelay_id: seeedmultichannelrelay_1
+  - platform: seeedmultichannelrelay
+    id: relay_4
+    name: Aux relay
+    channel: 4
+    seeedmultichannelrelay_id: seeedmultichannelrelay_1
