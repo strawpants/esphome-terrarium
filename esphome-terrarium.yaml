@@ -10,6 +10,14 @@ esp32:
 # Enable logging
 logger:
 
+external_components:
+  - source:
+      type: local
+      path: external_components
+    components:
+      - i2c_grove_mrelay
+    refresh: always
+
 # Enable Home Assistant API
 api:
   encryption:
@@ -41,3 +49,20 @@ sensor:
       name: "Temperature"
     humidity:
       name: "Humidity"
+
+i2c_grove_mrelay:
+  id: i2c_grove_mrelay_1
+  address: 0x11 # default address
+
+  
+switch:
+  - platform: template 
+    id: relay_1
+    name: "Grove Relay 1"
+    on_turn_on:
+    - lambda: |-
+        id(i2c_grove_mrelay_1).turn_on_channel(1);
+    on_turn_off:
+    - lambda: |-
+        id(i2c_grove_mrelay_1).turn_off_channel(1);
+    optimistic: true
