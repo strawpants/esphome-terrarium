@@ -16,7 +16,6 @@ external_components:
       path: external_components
     components:
         - seeedmultichannelrelay
-        #- i2c_grove_mrelay
     refresh: always
 
 # Enable Home Assistant API
@@ -26,7 +25,7 @@ api:
 
 ota:
   - platform: esphome
-    password: "AiVDfFWLDiKh9ZRvb1GbJm0T"
+    password: !secret ota_password
 
 wifi:
   ssid: !secret wifi_ssid
@@ -39,6 +38,71 @@ wifi:
 
 captive_portal:
 
+# At least one time source is required
+time:
+  - platform: homeassistant
+    id: hass_time
+    timezone: "Europe/Amsterdam"  # Align tz with home in Europe (Netherlands)
+
+# set 'location' to Waza, Cameroon (Ball Python habitat in similar timezone)
+sun:
+  latitude: 11.4030°
+  longitude: 14.5668°
+  id: sun_waza
+  on_sunrise:
+    - then:
+      - logger.log: Good morning Cookie!
+      - switch.turn_on: relay_3
+  on_sunset:
+    - then:
+        - logger.log: Good night Cookie!
+        - switch.turn_off: relay_3
+
+
+text_sensor:
+  - platform: sun
+    name: Waza Next Sunrise
+    type: sunrise
+    update_interval: 1h
+  - platform: sun
+    name: Waza Next Sunset
+    type: sunset
+    update_interval: 1h
+
+number:
+  - platform: template
+    name: "Diurnal mean temperature"
+    id: diurnal_mean_temp
+    optimistic: true
+    min_value: 20
+    max_value: 35
+    step: 0.01
+    restore_value: true
+    initial_value: '25.0'
+    device_class: temperature
+
+  - platform: template
+    name: "Diurnal temperature amplitude"
+    id: diurnal_temp_amplitude
+    optimistic: true
+    min_value: 0
+    max_value: 20
+    step: 0.01
+    restore_value: true
+    initial_value: '1.25'
+    device_class: temperature
+
+  - platform: template
+    name: "Diurnal max time of day"
+    id: diurnal_tmax
+    optimistic: true
+    min_value: 0
+    max_value: 24
+    step: 0.01
+    restore_value: true
+    initial_value: '13'
+    device_class: duration
+
 i2c:
   sda: 6
   scl: 7
@@ -48,8 +112,30 @@ sensor:
     variant: AHT20
     temperature:
       name: "Temperature"
+      id: cookiemansion_temperature
     humidity:
       name: "Humidity"
+      id: cookiemansion_humidity
+  - platform: template
+    name: "Diurnal Target temperature (Waza) "
+    id: cookiemansion_diurnal_ttarget
+    lambda: |-
+      auto tnow_hr= id(hass_time).now().hour+id(hass_time).now().minute/60;
+      return id(diurnal_mean_temp).state+id(diurnal_temp_amplitude).state*cos(2*std::numbers::pi*((tnow_hr-id(diurnal_tmax).state)/24));
+    update_interval: 300s
+    unit_of_measurement: "°C"
+    device_class: "temperature"
+    state_class: "measurement"
+    icon: "mdi:thermostat"
+    on_value:
+      if:
+        condition:
+          lambda: 'return id(cookiemansion_thermostat).preset != CLIMATE_PRESET_HOME;'
+        then:
+          - climate.control:
+              id: cookiemansion_thermostat
+              mode: 'HEAT'
+              target_temperature: !lambda return x;
 
 seeedmultichannelrelay:
   id: seeedmultichannelrelay_1  
@@ -60,18 +146,50 @@ switch:
     name: Warmtelamp
     channel: 1
     seeedmultichannelrelay_id: seeedmultichannelrelay_1
+    icon: "mdi:heat-wave"
   - platform: seeedmultichannelrelay
     id: relay_2
     name: Warmtemat
     channel: 2
     seeedmultichannelrelay_id: seeedmultichannelrelay_1
+    icon: "mdi:heating-coil"
   - platform: seeedmultichannelrelay
     id: relay_3
     name: Lamp
     channel: 3
+    icon: "mdi:light-flood-down"
     seeedmultichannelrelay_id: seeedmultichannelrelay_1
   - platform: seeedmultichannelrelay
     id: relay_4
     name: Aux relay
     channel: 4
     seeedmultichannelrelay_id: seeedmultichannelrelay_1
+
+climate:
+  - platform: thermostat
+    name: "Cookie Climate Controller"
+    id: cookiemansion_thermostat
+    sensor: cookiemansion_temperature
+    min_heating_off_time: 600s
+    min_heating_run_time: 60s
+    max_heating_run_time: 600s
+    min_idle_time: 120s
+    heat_action:
+      - switch.turn_on: relay_2
+    idle_action:
+      - switch.turn_off: relay_1
+      - switch.turn_off: relay_2
+    supplemental_heating_action:
+      - switch.turn_on: relay_1
+    heat_deadband: 0.3 °C
+    heat_overrun: 0.1 °C
+    supplemental_heating_delta: 0.5 °C
+    default_preset: diurnal
+    on_boot_restore_from: memory
+    preset:
+      - name: home
+        default_target_temperature_low: 25 °C
+        mode: heat
+      - name: diurnal
+        #note: will be changed dynamically by esphome automation
+        default_target_temperature_low: 25 °C
