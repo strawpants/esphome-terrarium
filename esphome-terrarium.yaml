@@ -17,6 +17,10 @@ external_components:
     components:
         - seeedmultichannelrelay
     refresh: always
+  #- source: github://ssieb/esphome@onewire2
+    #components: [ gpio,  one_wire, dallas_temp ]
+    #refresh: 0min
+
 
 # Enable Home Assistant API
 api:
@@ -107,6 +111,23 @@ i2c:
   sda: 6
   scl: 7
 
+one_wire:
+  - platform: gpio
+    pin: GPIO10 
+      #number: GPIO1
+      #mode:
+        #input: true
+        #pullup: true
+    id: dallas_1w
+
+#button:
+  #- platform: template
+    #name: Test 1-wire bus
+    #on_press:
+      #lambda: |-
+        #id(dallas_1w).search();
+        #id(dallas_1w).dump_config();
+
 sensor:
   - platform: aht10
     variant: AHT20
@@ -136,7 +157,29 @@ sensor:
               id: cookiemansion_thermostat
               mode: 'HEAT'
               target_temperature: !lambda return x;
-
+  # Temperature Probe 1
+  - platform: dallas_temp
+    id: tempaux_1
+    icon: mdi:thermometer-lines
+    name: "Temperatuur koele kant"
+    state_class: "measurement"
+    device_class: "temperature"
+    one_wire_id: dallas_1w
+    address: 0xb806251265d49828
+    update_interval: 90s
+    accuracy_decimals: 2
+  # Temperature Probe 2
+  - platform: dallas_temp
+    id: tempaux_2
+    icon: mdi:pizza
+    name: "Temperatuur pizza steen"
+    state_class: "measurement"
+    device_class: "temperature"
+    one_wire_id: dallas_1w
+    address: 0x900625124a745a28
+    update_interval: 90s
+    accuracy_decimals: 1
+    
 seeedmultichannelrelay:
   id: seeedmultichannelrelay_1  
 
@@ -147,38 +190,48 @@ switch:
     channel: 1
     seeedmultichannelrelay_id: seeedmultichannelrelay_1
     icon: "mdi:heat-wave"
+    restore_mode: ALWAYS_OFF
   - platform: seeedmultichannelrelay
     id: relay_2
     name: Warmtemat
     channel: 2
     seeedmultichannelrelay_id: seeedmultichannelrelay_1
     icon: "mdi:heating-coil"
+    restore_mode: ALWAYS_OFF
   - platform: seeedmultichannelrelay
     id: relay_3
     name: Lamp
     channel: 3
     icon: "mdi:light-flood-down"
     seeedmultichannelrelay_id: seeedmultichannelrelay_1
+    restore_mode: RESTORE_DEFAULT_OFF
   - platform: seeedmultichannelrelay
     id: relay_4
     name: Aux relay
     channel: 4
     seeedmultichannelrelay_id: seeedmultichannelrelay_1
+    restore_mode: ALWAYS_OFF
 
 climate:
   - platform: thermostat
     name: "Cookie Climate Controller"
     id: cookiemansion_thermostat
     sensor: cookiemansion_temperature
-    min_heating_off_time: 600s
+    min_heating_off_time: 300s
     min_heating_run_time: 60s
     max_heating_run_time: 600s
     min_idle_time: 120s
     heat_action:
-      - switch.turn_on: relay_2
+      - lambda: |-
+          auto call = id(cookiemansion_pizzathermostat).make_call();
+          call.set_preset(CLIMATE_PRESET_HOME);
+          call.perform();
     idle_action:
+      - lambda: |-
+          auto call = id(cookiemansion_pizzathermostat).make_call();
+          call.set_mode("OFF");
+          call.perform();
       - switch.turn_off: relay_1
-      - switch.turn_off: relay_2
     supplemental_heating_action:
       - switch.turn_on: relay_1
     heat_deadband: 0.3 °C
@@ -193,3 +246,27 @@ climate:
       - name: diurnal
         #note: will be changed dynamically by esphome automation
         default_target_temperature_low: 25 °C
+  - platform: thermostat
+    name: "Pizza thermostat"
+    id: cookiemansion_pizzathermostat
+    sensor: tempaux_2
+    min_heating_off_time: 600s
+    min_heating_run_time: 60s
+    min_idle_time: 120s
+    visual:
+      max_temperature: 50 °C
+    heat_action:
+      - switch.turn_on: relay_2
+    idle_action:
+      - switch.turn_off: relay_2
+    heat_deadband: 0.3 °C
+    heat_overrun: 0.3 °C
+    default_preset: eco
+    on_boot_restore_from: memory
+    preset:
+      - name: eco
+        default_target_temperature_low: 25 °C
+        mode: heat
+      - name: home
+        default_target_temperature_low: 36 °C
+        mode: heat
