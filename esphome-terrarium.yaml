@@ -30,6 +30,7 @@ api:
 ota:
   - platform: esphome
     password: !secret ota_password
+    id: ota_cmansion
 
 wifi:
   ssid: !secret wifi_ssid
